@@ -1,6 +1,7 @@
 """GPU fleet adapter: metric budgets, golden signals, alerts, topology."""
 
 from factory_core.adapter import Adapter, Panel, Query
+from factory_core.alerts import AlertRule
 
 from sim import cluster
 from sim.scenarios import scenarios as _scenarios
@@ -89,6 +90,30 @@ class GpuFleetAdapter(Adapter):
             ], "New label sets refused once a metric exceeds its budget."),
         ]
 
+    def alert_rules(self):
+        return [
+            AlertRule("FleetOversubscribed", DEMAND, ">", 1.8, 15 * 60, "warning",
+                      "GPU demand (allocated + queued) above 180% of schedulable capacity for 15 m",
+                      "saturation", "ratio"),
+            AlertRule("TenantOverQuota", "sum by (tenant) (gpu_scheduler_queued_gpus{reason=\"quota\"})",
+                      ">", 48, 10 * 60, "warning",
+                      "A tenant has more than 48 GPUs of work held back by its quota for 10 m",
+                      "quota_held", "count"),
+            AlertRule("QueueWaitP99High", WAIT_P.format(q=0.99), ">", 3600, 15 * 60, "warning",
+                      "p99 queue wait above 60 m for 15 m", "latency", "seconds"),
+            AlertRule("JobFailureRatioHigh", FAILURE_RATIO, ">", 0.06, 10 * 60, "critical",
+                      "More than 6% of job attempts failing for 10 m", "errors", "ratio"),
+            AlertRule("XidErrors", "sum by (node, xid) (rate(gpu_xid_errors_total[10m])) * 3600", ">", 0, 0,
+                      "critical", "GPU hardware errors (Xid) reported", "errors", "per_hour"),
+            AlertRule("NodeDown", "1 - sum by (node) (gpu_node_up)", ">", 0, 120, "critical",
+                      "Node exporter unreachable for 2 m", "saturation", "count"),
+            AlertRule("GPUThermalThrottling", "sum by (node) (gpu_node_throttled_gpus)", ">", 0, 300,
+                      "warning", "GPUs clock-throttling for 5 m", "saturation", "count"),
+            AlertRule("CardinalityCapTripped",
+                      "sum by (metric) (rate(factory_ingest_dropped_samples_total[5m]))", ">", 0, 0,
+                      "warning", "A metric exceeded its label-cardinality budget; new series dropped",
+                      "ingestion", "per_second"),
+        ]
 
     def topology(self, model):
         groups = []

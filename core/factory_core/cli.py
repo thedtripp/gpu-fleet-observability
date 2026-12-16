@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .loader import load_adapter
 
-COMMANDS = ("simulate", "metrics", "query")
+COMMANDS = ("simulate", "metrics", "query", "alerts")
 
 
 def _summ(values):
@@ -61,6 +61,19 @@ def cmd_query(adapter, args):
     print(f"tier={res['tier']} steps={len(res['timestamps'])}")
     for s in res["series"]:
         print(f"  {s['labels']}  {_summ(s['values'])}")
+
+
+def cmd_alerts(adapter, args):
+    from . import alerts
+    names = [args.scenario] if args.scenario else list(adapter.scenarios())
+    for name in names:
+        args.scenario = name
+        run = _run(adapter, args)
+        fired = alerts.evaluate_all(adapter.alert_rules(), run.tsdb, 0, run.end)
+        print(f"== {name}: {len(fired)} firing interval(s)")
+        for a in fired:
+            lbl = ",".join(f"{k}={v}" for k, v in a["labels"].items())
+            print(f"   {a['alert']:24s} {a['start'] / 3600:6.2f}h-{a['end'] / 3600:6.2f}h  {lbl}")
 
 
 def main(adapter_dir, argv=None, default_out=None):

@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "core"))
 
+from factory_core.alerts import AlertRule, evaluate  # noqa: E402
 from factory_core.ingest import Ingestor  # noqa: E402
 from factory_core.metrics import Registry  # noqa: E402
 from factory_core.promql import QueryError, parse, query_range  # noqa: E402
@@ -192,6 +193,19 @@ class HistogramQuantileTest(unittest.TestCase):
         self.assertAlmostEqual(p90, 2 + (4 - 2) * (9 - 8) / 2)  # = 3.0
         p999 = values(query_range(db, 'histogram_quantile(0.999, rate(lat_bucket[5m]))', 600, 1200, 60))[-1]
         self.assertLessEqual(p999, 4.0)
+
+
+class AlertTest(unittest.TestCase):
+    def test_for_duration_and_intervals(self):
+        db = TSDB()
+        for t in range(0, 3601, 60):
+            v = 10.0 if 600 <= t < 1500 else (10.0 if 2000 <= t < 2200 else 0.0)
+            db.append("x", (), "gauge", t, v)
+        rule = AlertRule("High", "max(x)", ">", 5, 300, "warning", "x high")
+        ivs = evaluate(rule, db, 0, 3600, 60)
+        self.assertEqual(len(ivs), 1)  # the 200 s blip never satisfies for=300 s
+        self.assertEqual((ivs[0]["start"], ivs[0]["end"]), (900, 1440))
+        self.assertEqual(ivs[0]["peak"], 10.0)
 
 
 if __name__ == "__main__":

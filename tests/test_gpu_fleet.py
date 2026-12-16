@@ -21,7 +21,7 @@ CORE = next(p / "core" for p in ADAPTER_DIR.parents if (p / "core" / "factory_co
     if not (ADAPTER_DIR / "core").is_dir() else ADAPTER_DIR / "core"
 sys.path.insert(0, str(CORE))
 
-from factory_core import sim  # noqa: E402
+from factory_core import alerts, sim  # noqa: E402
 from factory_core.loader import load_adapter  # noqa: E402
 from factory_core.promql import query_range  # noqa: E402
 
@@ -38,6 +38,10 @@ EXPECTED = {
     "ecc": {"XidErrors", "JobFailureRatioHigh"},
     "incident": {"TenantOverQuota", "GPUThermalThrottling", "XidErrors", "JobFailureRatioHigh", "NodeDown"},
 }
+
+
+def fired(run):
+    return alerts.evaluate_all(ADAPTER.alert_rules(), run.tsdb, 0, run.end)
 
 
 def golden_digest(run):
@@ -79,6 +83,9 @@ class BaselineTest(unittest.TestCase):
     def setUpClass(cls):
         cls.result = sim.run(ADAPTER, "normal", seed=42, topology=True)
 
+    def test_no_domain_alerts_in_normal_day(self):
+        domain = [a for a in fired(self.result) if a["alert"] not in META_ALERTS]
+        self.assertEqual(domain, [], [f"{a['alert']} @ {a['start'] / 3600:.2f}h" for a in domain])
 
     def test_cardinality_cap_trips_on_per_job_metric_only(self):
         self.assertEqual(set(self.result.ingestor.dropped), {"gpu_job_progress_ratio"})
@@ -97,6 +104,46 @@ class BaselineTest(unittest.TestCase):
         vals = [v for v in res["series"][0]["values"] if v is not None]
         mean = sum(vals) / len(vals)
         self.assertTrue(0.5 < mean < 0.9, mean)
+
+
+class FaultInjectionTest(unittest.TestCase):
+    def check(self, scenario):
+        run = sim.run(ADAPTER, scenario, seed=42, topology=False)
+        names = {a["alert"] for a in fired(run)}
+        missing = EXPECTED[scenario] - names
+        self.assertFalse(missing, f"{scenario}: expected {sorted(EXPECTED[scenario])}, got {sorted(names)}")
+        return run
+
+    def test_surge(self):
+        self.check("surge")
+
+    def test_noisy_tenant(self):
+        run = self.check("noisy_tenant")
+        quota = [a for a in fired(run) if a["alert"] == "TenantOverQuota"]
+        self.assertEqual({a["labels"]["tenant"] for a in quota}, {"foxtrot"})
+
+    def test_node_failure(self):
+        run = self.check("node_failure")
+        down = {a["labels"]["node"] for a in fired(run) if a["alert"] == "NodeDown"}
+        self.assertEqual(down, {f"gpu-node-{i:02d}" for i in range(8, 16)})
+        # Down nodes stop exporting: their GPU series go stale (gaps), not zero.
+        res = query_range(run.tsdb, 'gpu_utilization_ratio{node="gpu-node-08"}', 9000, 9000, 60)
+        self.assertTrue(all(s["values"] == [None] for s in res["series"]))
+
+    def test_thermal(self):
+        run = self.check("thermal")
+        nodes = {a["labels"]["node"] for a in fired(run) if a["alert"] == "GPUThermalThrottling"}
+        self.assertEqual(nodes, {"gpu-node-07"})
+
+    def test_ecc_and_cordon(self):
+        run = self.check("ecc")
+        # Cordon at 3 h stops the black hole: no ECC job failures from 30 min after it.
+        res = query_range(run.tsdb, 'sum(increase(gpu_jobs_failed_total{reason="xid_48_ecc"}[30m]))',
+                          3 * 3600 + 3600, 5 * 3600, 600)
+        self.assertTrue(all(v == 0 for v in res["series"][0]["values"]), res["series"][0]["values"])
+
+    def test_incident(self):
+        self.check("incident")
 
 
 if __name__ == "__main__":
