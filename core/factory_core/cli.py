@@ -1,14 +1,22 @@
 """Command line shared by the factory repo and every stamped adapter repo.
 
-Build stage 1: the simulator and its instrumentation only.
-
-    simulate  run a scenario and print the event log and counter totals
+    simulate  run a scenario and print the event log and storage stats
     metrics   run a scenario and print the final /metrics exposition
+    query     run one PromQL-subset expression and print a summary
+    alerts    list which alerts fire in each scenario (fault-injection check)
+    build     simulate the default scenario, measure, write the static site
+    serve     build in memory and serve the dashboard + query API
+    bench     print ingestion and query-latency measurements as JSON
+
+Each command imports what it needs when it runs, so the CLI works with any
+subset of the core modules present.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+from pathlib import Path
 
 from .loader import load_adapter
 
@@ -19,31 +27,24 @@ def _clock(t):
     return f"{t // 3600:02d}:{t % 3600 // 60:02d}"
 
 
-def _run(adapter, args):
-    scenario = adapter.scenarios()[args.scenario or adapter.default_scenario]
-    if args.hours:
-        scenario.duration_s = int(args.hours * 3600)
-    model = adapter.build_model(scenario, args.seed)
-    for t in range(10, scenario.duration_s + 1, 10):
-        model.step(t, 10)
-    return model
+def _run(adapter, args, topology=False):
+    from . import sim
+    hours = getattr(args, "hours", None)
+    return sim.run(adapter, args.scenario, seed=args.seed, topology=topology,
+                   duration_s=int(hours * 3600) if hours else None)
 
 
 def cmd_simulate(adapter, args):
-    model = _run(adapter, args)
-    for e in getattr(model, "events", []):
+    run = _run(adapter, args)
+    for e in run.events:
         print(f"{_clock(e['t'])}  {e['kind']:<12} {e['text']}")
-    totals = {}
-    for name, _labels, value in model.registry.collect():
-        if name.endswith("_total"):
-            totals[name] = totals.get(name, 0.0) + value
-    for name, value in sorted(totals.items()):
-        print(f"{name:40s} {value:>14,.0f}")
+    print(json.dumps({"run": run.timing(), "tsdb": run.tsdb.stats(),
+                      "dropped_by_cap": run.ingestor.dropped}, indent=2))
 
 
 def cmd_metrics(adapter, args):
-    model = _run(adapter, args)
-    print(model.registry.exposition(), end="")
+    run = _run(adapter, args)
+    print(run.model.registry.exposition(), end="")
 
 
 def main(adapter_dir, argv=None, default_out=None):
@@ -53,7 +54,16 @@ def main(adapter_dir, argv=None, default_out=None):
         p = sub.add_parser(name)
         p.add_argument("--scenario", default=None)
         p.add_argument("--seed", type=int, default=42)
-        p.add_argument("--hours", type=float, default=None, help="override scenario length")
+        if name in ("simulate", "metrics", "query", "bench"):
+            p.add_argument("--hours", type=float, default=None, help="override scenario length")
+        if name in ("build", "serve"):
+            p.add_argument("--out", default=default_out or "site")
+            p.add_argument("--no-bench", action="store_true")
+        if name == "serve":
+            p.add_argument("--port", type=int, default=8000)
+        if name == "query":
+            p.add_argument("expr")
+            p.add_argument("--step", type=int, default=600)
     args = ap.parse_args(argv)
     adapter = load_adapter(adapter_dir)
     globals()[f"cmd_{args.cmd}"](adapter, args)

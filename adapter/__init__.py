@@ -37,4 +37,30 @@ class GpuFleetAdapter(Adapter):
         return cluster.GpuCluster(scenario, seed)
 
 
+    def topology(self, model):
+        groups = []
+        for node in model.nodes:
+            if not node.up:
+                status = "down"
+            elif node.cordoned:
+                status = "cordoned"
+            elif any(g.throttled for g in node.gpus):
+                status = "throttled"
+            else:
+                status = "ok"
+            cells = []
+            for g in node.gpus:
+                job = g.job
+                cells.append({
+                    "id": f"{node.name}/gpu{g.index}",
+                    "values": {} if not node.up else {
+                        "util": round(g.util, 2), "temp": round(g.temp), "mem": round(g.mem, 2)},
+                    "tag": job.id if job else None,
+                    "category": f"tenant-{job.tenant}" if job else None,
+                })
+            groups.append({"id": node.name, "label": node.name.replace("gpu-node-", "node "),
+                           "section": node.rack, "status": status, "cells": cells})
+        return {"layout": "grid", "groups": groups}
+
+
 ADAPTER = GpuFleetAdapter()
