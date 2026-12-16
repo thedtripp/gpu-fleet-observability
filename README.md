@@ -4,27 +4,26 @@
 affiliated with, or built for, any employer or GPU cloud provider.
 
 A deterministic simulator of a 256-GPU multi-tenant training cluster, built
-up stage by stage into a full observability stack. **Stage 2 of 7:** the
-simulator is scraped every 10 s into a time-series store.
+up stage by stage into a full observability stack. **Stage 3 of 7:** stored
+metrics can be queried with a PromQL subset, and the golden signals are
+defined as queries.
 
 ## What works now
 
-* Everything from stage 1 (cluster model, scenarios, instrumentation).
-* `core/factory_core/sim.py`: steps the model and scrapes the registry every
-  10 s of simulated time. It warms the cluster up for 6 h first.
-* `core/factory_core/ingest.py`: per-metric label-cardinality budgets. Over
-  budget, *new* series are dropped and counted in
-  `factory_ingest_dropped_samples_total`. `gpu_job_progress_ratio` (a job id as
-  a label) is capped at 2,000 on purpose, to show the cap tripping.
-* `core/factory_core/tsdb.py`: ring-buffer tiers. Raw 10 s data is kept for
-  7 days, 1 min rollups for 30 days and 1 h rollups for 13 months, all
-  downsampled on write.
+* Stages 1 and 2: cluster model, scrape pipeline, tiered storage.
+* `core/factory_core/promql.py`: a parser and range evaluator covering
+  selectors with `= != =~ !~` matchers, `rate`, `increase`,
+  `avg_over_time`, `max_over_time`, `histogram_quantile`, `sum/avg/max/min/count by`,
+  and arithmetic. The query planner picks the storage tier.
+* `adapter/`: golden-signal panels (throughput, queue-wait latency,
+  saturation, failure ratio) and breakdowns, all written as queries.
+* A golden-output test pins the aggregated values of a 2 h run.
 
 ## Run it
 
 ```bash
-python run.py simulate                   # 24 h incident day: events, samples, series, drops
-python run.py simulate --scenario normal --hours 2
+python run.py query 'max by (node) (gpu_temperature_celsius)' --scenario thermal
+python run.py query 'histogram_quantile(0.99, sum by (le) (rate(gpu_job_queue_wait_seconds_bucket[15m])))'
 python -m unittest discover -s tests -v
 ```
 
@@ -34,7 +33,7 @@ Each stage is a working, tested, smaller version of the final project.
 
 - [x] 1. Simulated GPU cluster with Prometheus-style instrumentation
 - [x] 2. Scrape pipeline: ingestion with cardinality caps, tiered storage
-- [ ] 3. PromQL-subset query engine and golden-signal panels
+- [x] 3. PromQL-subset query engine and golden-signal panels
 - [ ] 4. Alerting and fault-injection tests
 - [ ] 5. Static dashboard, deployed to GitHub Pages
 - [ ] 6. HTTP query API and benchmarks

@@ -20,7 +20,14 @@ from pathlib import Path
 
 from .loader import load_adapter
 
-COMMANDS = ("simulate", "metrics")
+COMMANDS = ("simulate", "metrics", "query")
+
+
+def _summ(values):
+    vals = [v for v in values if v is not None]
+    if not vals:
+        return "no data"
+    return f"min={min(vals):.4g} mean={sum(vals) / len(vals):.4g} max={max(vals):.4g}"
 
 
 def _clock(t):
@@ -45,6 +52,15 @@ def cmd_simulate(adapter, args):
 def cmd_metrics(adapter, args):
     run = _run(adapter, args)
     print(run.model.registry.exposition(), end="")
+
+
+def cmd_query(adapter, args):
+    from .promql import query_range
+    run = _run(adapter, args)
+    res = query_range(run.tsdb, args.expr, 0, run.end, args.step)
+    print(f"tier={res['tier']} steps={len(res['timestamps'])}")
+    for s in res["series"]:
+        print(f"  {s['labels']}  {_summ(s['values'])}")
 
 
 def main(adapter_dir, argv=None, default_out=None):

@@ -36,6 +36,59 @@ class GpuFleetAdapter(Adapter):
     def build_model(self, scenario, seed):
         return cluster.GpuCluster(scenario, seed)
 
+    def panels(self):
+        return [
+            Panel("throughput", "Job throughput", "throughput", "per_min", [
+                Query("Completed", "sum(rate(gpu_jobs_completed_total[15m])) * 60"),
+                Query("Submitted", "sum(rate(gpu_jobs_submitted_total[15m])) * 60"),
+            ], "Jobs per minute, 15 m rate. Submitted includes automatic retries."),
+            Panel("latency", "Queue wait (submit to start)", "latency", "seconds", [
+                Query("p50", WAIT_P.format(q=0.5)),
+                Query("p99", WAIT_P.format(q=0.99)),
+            ], "Scheduler latency from the gpu_job_queue_wait_seconds histogram, 15 m window.",
+                references=[{"label": "p99 alert", "value": 3600}]),
+            Panel("saturation", "GPU saturation", "saturation", "ratio", [
+                Query("Demand / schedulable", DEMAND),
+                Query("Allocated / schedulable", ALLOCATION),
+                Query("Mean SM utilization", "avg(gpu_utilization_ratio)"),
+            ], "Demand adds GPUs queued for capacity (not quota) to allocations; above 1.0 the "
+               "fleet is oversubscribed. Utilization is what the allocated GPUs actually do.",
+                references=[{"label": "demand alert", "value": 1.8}]),
+            Panel("errors", "Job failure ratio", "errors", "ratio", [
+                Query("Failed / (failed + completed)", FAILURE_RATIO),
+            ], "Failed job attempts over all finished attempts, 15 m rate.",
+                references=[{"label": "alert", "value": 0.06}]),
+            Panel("tenant_alloc", "GPUs allocated by tenant", "breakdown", "count", [
+                Query("{tenant}", "sum by (tenant) (gpu_tenant_allocated_gpus)"),
+            ], "Multi-tenant accounting: who holds the fleet right now."),
+            Panel("queue_depth", "Queued GPUs by tenant", "breakdown", "count", [
+                Query("{tenant}", "sum by (tenant) (gpu_scheduler_queued_gpus)"),
+            ], "GPUs requested by waiting jobs, whether waiting for capacity or held by quota."),
+            Panel("quota_held", "GPUs held back by quota", "breakdown", "count", [
+                Query("{tenant}", "sum by (tenant) (gpu_scheduler_queued_gpus{reason=\"quota\"})"),
+            ], "Work a tenant submitted beyond its GPU quota. Quotas keep one tenant from starving the rest.",
+                references=[{"label": "alert", "value": 48}]),
+            Panel("failures", "Failed attempts by reason", "breakdown", "per_hour", [
+                Query("{reason}", "sum by (reason) (rate(gpu_jobs_failed_total[15m])) * 3600"),
+            ], "Per hour, 15 m rate."),
+            Panel("hot_gpu", "Hottest GPU", "breakdown", "celsius", [
+                Query("Max temperature", "max(gpu_temperature_celsius)"),
+            ], "Hottest die in the fleet.",
+                references=[{"label": "throttle", "value": cluster.THROTTLE_ON_C}]),
+            Panel("xid", "Xid errors by code", "breakdown", "per_hour", [
+                Query("Xid {xid}", "sum by (xid) (rate(gpu_xid_errors_total[10m])) * 3600"),
+            ], "48 = double-bit ECC, 79 = GPU fell off the bus. Per hour, 10 m rate."),
+            Panel("schedulable", "Schedulable GPUs", "breakdown", "count", [
+                Query("Schedulable", "sum(gpu_cluster_schedulable_gpus)"),
+            ], "Drops when nodes go down or are cordoned.", y_max=cluster.NODES * cluster.GPUS_PER_NODE),
+            Panel("ingest_series", "Stored series", "ingestion", "count", [
+                Query("Series", "factory_tsdb_series"),
+            ], "Distinct series in the TSDB."),
+            Panel("ingest_drops", "Samples dropped by cardinality cap", "ingestion", "per_min", [
+                Query("{metric}", "sum by (metric) (rate(factory_ingest_dropped_samples_total[5m])) * 60"),
+            ], "New label sets refused once a metric exceeds its budget."),
+        ]
+
 
     def topology(self, model):
         groups = []
