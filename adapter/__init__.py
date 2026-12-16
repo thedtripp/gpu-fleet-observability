@@ -140,5 +140,43 @@ class GpuFleetAdapter(Adapter):
                            "section": node.rack, "status": status, "cells": cells})
         return {"layout": "grid", "groups": groups}
 
+    def topology_meta(self):
+        return {
+            "title": "Cluster topology",
+            "group_noun": "node",
+            "cell_noun": "GPU",
+            "modes": [
+                {"id": "util", "label": "Utilization", "kind": "sequential", "value": "util",
+                 "min": 0, "max": 1, "format": "percent"},
+                {"id": "temp", "label": "Temperature", "kind": "sequential", "value": "temp",
+                 "min": 30, "max": 95, "format": "celsius", "mark": cluster.THROTTLE_ON_C,
+                 "mark_label": "throttle"},
+                {"id": "placement", "label": "Job placement", "kind": "categorical",
+                 "categories": [f"tenant-{t}" for t in cluster.TENANTS]},
+            ],
+            "statuses": {
+                "ok": {"label": "Healthy", "level": "good"},
+                "throttled": {"label": "Throttling", "level": "warning"},
+                "cordoned": {"label": "Cordoned", "level": "serious"},
+                "down": {"label": "Down", "level": "critical"},
+            },
+        }
+
+    def headline_stats(self, run):
+        m = run.model
+        completed = sum(m.m_completed._children.values())
+        failed = sum(m.m_failed._children.values())
+        gpu_hours = sum(m.m_tenant_gpu_s._children.values()) / 3600
+        total_gpus = cluster.NODES * cluster.GPUS_PER_NODE
+        hours = run.scenario.duration_s / 3600
+        return [
+            {"label": "GPUs simulated", "value": total_gpus, "unit": "count",
+             "note": f"{cluster.NODES} nodes x {cluster.GPUS_PER_NODE}"},
+            {"label": "Jobs completed", "value": int(completed), "unit": "count",
+             "note": f"{int(failed)} failed attempts"},
+            {"label": "GPU-hours delivered", "value": round(gpu_hours), "unit": "count",
+             "note": f"{gpu_hours / (total_gpus * hours):.0%} of capacity"},
+        ]
+
 
 ADAPTER = GpuFleetAdapter()

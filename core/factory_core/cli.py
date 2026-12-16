@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .loader import load_adapter
 
-COMMANDS = ("simulate", "metrics", "query", "alerts")
+COMMANDS = ("simulate", "metrics", "query", "alerts", "build")
 
 
 def _summ(values):
@@ -74,6 +74,23 @@ def cmd_alerts(adapter, args):
         for a in fired:
             lbl = ",".join(f"{k}={v}" for k, v in a["labels"].items())
             print(f"   {a['alert']:24s} {a['start'] / 3600:6.2f}h-{a['end'] / 3600:6.2f}h  {lbl}")
+
+
+def _measure(run, args):
+    return None  # benchmarks arrive with bench.py
+
+
+def cmd_build(adapter, args):
+    from . import export
+    run = _run(adapter, args, topology=True)
+    measured = _measure(run, args)
+    out, data = export.build_site(run, args.out, measured)
+    size = (Path(out) / "data.json").stat().st_size
+    print(f"built {out}/ (data.json {size / 1e6:.2f} MB, {len(data['alerts'])} alert intervals, "
+          f"scenario={run.scenario.name}, seed={run.seed})")
+    if measured:
+        print(json.dumps(measured, indent=2))
+    return run, out
 
 
 def main(adapter_dir, argv=None, default_out=None):
