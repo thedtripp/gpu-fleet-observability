@@ -4,26 +4,24 @@
 affiliated with, or built for, any employer or GPU cloud provider.
 
 A deterministic simulator of a 256-GPU multi-tenant training cluster, built
-up stage by stage into a full observability stack. **Stage 5 of 7:** a static
-dashboard, deployed to GitHub Pages on every push to `main`.
+up stage by stage into a full observability stack. **Stage 6 of 7:** an HTTP
+query API, and measured ingestion and query-latency numbers.
 
 ## What works now
 
-* Stages 1 to 4: cluster model, scrape pipeline, storage, query engine, alerts.
-* `core/factory_core/export.py`: runs every panel and alert query and bakes the
-  results into `data.json`, with 5-minute topology snapshots.
-* `core/dashboard/`: no build step. It has golden-signal charts with alert
-  bands and threshold lines, a GPU topology view (utilization, temperature and
-  job-placement modes), a time scrubber, an incident timeline, table views,
-  and light and dark mode.
-* `.github/workflows/pages.yml`: test, build, deploy.
+* Stages 1 to 5: simulator, pipeline, storage, queries, alerts, dashboard.
+* `core/factory_core/server.py`: `/api/v1/query_range`, `/api/v1/golden`,
+  `/api/v1/alerts`, `/api/v1/series` and `/metrics`, plus the dashboard.
+* `core/factory_core/bench.py`: ingestion rate (storage only) and query
+  latency p50/p99 for every panel and alert query. Each build re-measures
+  these and shows them on the dashboard.
 
 ## Run it
 
 ```bash
-python run.py build                       # site/
-python -m http.server -d site             # http://localhost:8000
-python -m unittest discover -s tests -v
+python run.py serve                       # dashboard + API on :8000
+curl -g 'localhost:8000/api/v1/query_range?query=sum(rate(gpu_jobs_failed_total[15m]))&step=600'
+python run.py bench
 ```
 
 ## Build stages
@@ -35,5 +33,5 @@ Each stage is a working, tested, smaller version of the final project.
 - [x] 3. PromQL-subset query engine and golden-signal panels
 - [x] 4. Alerting and fault-injection tests
 - [x] 5. Static dashboard, deployed to GitHub Pages
-- [ ] 6. HTTP query API and benchmarks
+- [x] 6. HTTP query API and benchmarks
 - [ ] 7. Write-ups: README, incident review, screenshots

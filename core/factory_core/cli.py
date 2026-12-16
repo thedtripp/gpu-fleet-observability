@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .loader import load_adapter
 
-COMMANDS = ("simulate", "metrics", "query", "alerts", "build")
+COMMANDS = ("simulate", "metrics", "query", "alerts", "build", "serve", "bench")
 
 
 def _summ(values):
@@ -77,7 +77,10 @@ def cmd_alerts(adapter, args):
 
 
 def _measure(run, args):
-    return None  # benchmarks arrive with bench.py
+    if getattr(args, "no_bench", False):
+        return None
+    from . import bench
+    return bench.run_all(run)
 
 
 def cmd_build(adapter, args):
@@ -91,6 +94,18 @@ def cmd_build(adapter, args):
     if measured:
         print(json.dumps(measured, indent=2))
     return run, out
+
+
+def cmd_serve(adapter, args):
+    from .server import serve
+    run, out = cmd_build(adapter, args)
+    serve(run, out, args.port)
+
+
+def cmd_bench(adapter, args):
+    from . import bench
+    run = _run(adapter, args)
+    print(json.dumps({"run": run.timing(), "tsdb": run.tsdb.stats(), **bench.run_all(run)}, indent=2))
 
 
 def main(adapter_dir, argv=None, default_out=None):
