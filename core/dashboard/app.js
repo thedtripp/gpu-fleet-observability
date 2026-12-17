@@ -301,6 +301,8 @@ function rampColor(ramp, frac) {
   const f = Math.max(0, Math.min(1, frac));
   return r[Math.min(r.length - 1, Math.round(f * (r.length - 1)))];
 }
+function cap(w) { return w[0].toUpperCase() + w.slice(1); }
+function cellNoun(meta) { return meta.cell_noun || "cell"; }
 function renderTopoControls() {
   const topo = state.data.topology;
   const modes = topo.meta.modes || [];
@@ -313,17 +315,17 @@ function renderTopoControls() {
   const legend = $("#topo-legend");
   legend.replaceChildren();
   if (mode.kind === "sequential") {
-    const ramp = mode.value === "temp" ? ORANGE : BLUE;
+    const ramp = mode.ramp === "orange" ? ORANGE : BLUE;
     const stops = (isDark() ? [...ramp].reverse() : ramp).join(",");
     legend.append(el("span", { class: "ramp" }, el("span", { text: fmtTopo(mode.min, mode) }),
       el("span", { class: "bar", style: `background:linear-gradient(90deg,${stops})` }),
       el("span", { text: fmtTopo(mode.max, mode) })));
-    if (mode.mark != null) legend.append(el("span", { text: `▲ marks GPUs at or above ${fmtTopo(mode.mark, mode)} (${mode.mark_label})` }));
+    if (mode.mark != null) legend.append(el("span", { text: `▲ marks ${cellNoun(topo.meta)}s at or above ${fmtTopo(mode.mark, mode)} (${mode.mark_label})` }));
   } else {
     (mode.categories || []).forEach((c, i) => legend.append(el("span", { class: "cat-key" },
       el("i", { style: `background:${seriesColor(i)}` }), c)));
     legend.append(el("span", { class: "cat-key" }, el("i", { style: "background:var(--idle-cell);outline:1px solid var(--border)" }), "idle"));
-    legend.append(el("span", { text: "Hover a GPU to outline every GPU in the same job." }));
+    legend.append(el("span", { text: `Hover a ${cellNoun(topo.meta)} to outline every ${cellNoun(topo.meta)} in the same ${topo.meta.tag_noun || "group"}.` }));
   }
   const st = topo.meta.statuses || {};
   for (const [, s] of Object.entries(st)) {
@@ -392,9 +394,9 @@ function cellTip(ev, g, gi, ci, flat) {
     }
     if (f.values.mem) rows.push(ttRow("Memory", fmtTopo(f.values.mem[flat], { format: "percent" })));
     const tag = f.tag[flat];
-    rows.push(ttRow("Job", tag >= 0 ? topo.tags[tag] : "idle"));
+    if (topo.tags.length) rows.push(ttRow(cap(meta.tag_noun || "group"), tag >= 0 ? topo.tags[tag] : "idle"));
     const cat = f.category[flat];
-    if (cat >= 0) rows.push(ttRow("Tenant", topo.categories[cat]));
+    if (cat >= 0) rows.push(ttRow(cap(meta.category_noun || "category"), topo.categories[cat]));
     if (status !== "ok") rows.push(ttRow("Node", (meta.statuses[status] || {}).label || status));
   }
   showTip(ev.clientX, ev.clientY, rows);
@@ -428,7 +430,7 @@ function paintTopology() {
       c.classList.remove("down");
       if (mode.kind === "sequential") {
         const v = f.values[mode.value] ? f.values[mode.value][flat] : null;
-        c.style.background = v == null ? "" : rampColor(mode.value === "temp" ? ORANGE : BLUE, (v - mode.min) / (mode.max - mode.min));
+        c.style.background = v == null ? "" : rampColor(mode.ramp === "orange" ? ORANGE : BLUE, (v - mode.min) / (mode.max - mode.min));
         if (mode.mark != null && v != null && v >= mode.mark) c.textContent = "▲";
       } else {
         const cat = f.category[flat];

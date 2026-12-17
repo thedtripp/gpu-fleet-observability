@@ -70,7 +70,7 @@ class Panel:
 
 
 class Adapter:
-    """Subclass and fill in. See adapters/gpu_fleet for a full example."""
+    """Subclass and fill in. template/adapter is a complete, runnable example."""
 
     name = "base"
     title = "Untitled adapter"
@@ -102,7 +102,12 @@ class Adapter:
 
     def topology_meta(self) -> dict:
         """Static description of topology modes: which cell value to color by,
-        color scale, legend text. See the GPU adapter for the shape."""
+        color scale, legend text:
+        {"title", "cell_noun", "group_noun", "tag_noun", "category_noun",
+         "modes": [{"id", "label", "kind": "sequential", "value", "min", "max",
+                    "format", "ramp": "blue"|"orange", "mark", "mark_label"}
+                   | {"id", "label", "kind": "categorical", "categories": [...]}],
+         "statuses": {status: {"label", "level": "good"|"warning"|"serious"|"critical"}}}"""
         return {}
 
     def headline_stats(self, run) -> list:
