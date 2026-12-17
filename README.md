@@ -9,8 +9,11 @@ ingestion with per-metric label-cardinality caps, tiered ring-buffer storage, a
 PromQL-subset query engine, threshold alerting, and a static dashboard with a
 golden-signals view, a GPU topology heatmap and an incident timeline.
 
-* Dashboard: build it with `python run.py build` and serve `site/` (or see the
-  GitHub Pages link in the repo description once Pages is on).
+* **Live dashboard: https://thedtripp.github.io/gpu-fleet-observability/**.
+  The guide to reading it, with a five-stop tour of the day, is
+  [docs/dashboard.md](docs/dashboard.md).
+* Querying the data (PromQL subset, CLI, HTTP API, recipes):
+  [docs/query-language.md](docs/query-language.md).
 * Worked incident: [docs/incident.md](docs/incident.md). An ECC "black-hole"
   node kills a 32-GPU training run and its retries.
 
@@ -250,7 +253,7 @@ core/        vendored factory core (core/VERSION pins it)
 adapter/     metric budgets, golden-signal panels, alert rules, topology view
 sim/         cluster model and fault scenarios
 tests/       golden-output, determinism and fault-injection tests (+ core tests)
-docs/        incident write-up, screenshots
+docs/        dashboard guide, query reference, incident write-up, screenshots
 run.py       CLI
 ```
 
