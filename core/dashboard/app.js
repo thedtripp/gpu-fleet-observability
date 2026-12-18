@@ -56,7 +56,7 @@ function fmtCompact(v) {
 function fmtValue(v, unit, axis = false) {
   if (v == null) return "–";
   switch (unit) {
-    case "ratio": return `${(v * 100).toFixed(axis || v >= 0.1 ? 0 : 1)}%`;
+    case "ratio": return `${(v * 100).toFixed(v === 0 || v >= 0.1 ? 0 : v >= 0.01 ? 1 : v >= 0.001 ? 2 : 3)}%`;
     case "seconds": return fmtDuration(v);
     case "per_min": return axis ? fmtCompact(v) : `${v.toFixed(v < 10 ? 2 : 1)}/min`;
     case "per_hour": return axis ? fmtCompact(v) : `${v.toFixed(v < 10 ? 1 : 0)}/h`;
@@ -143,7 +143,7 @@ function renderChart(c) {
   const H = c.height;
   const m = { l: 46, r: 12, t: 8, b: 22 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const n = series.length ? series[0].values.length : 0;
+  const n = series.length ? series[0].values.length : Math.round((d.meta.end - d.meta.start) / d.meta.step) + 1;
   let vmax = 0;
   for (const s of series) for (const v of s.values) if (v != null && v > vmax) vmax = v;
   for (const r of panel.references || []) vmax = Math.max(vmax, r.value * 1.08);
@@ -361,7 +361,7 @@ function buildTopology() {
   for (const [name, groups] of sections) {
     const rack = el("div", { class: "rack" }, el("div", { class: "rack-label", text: name }));
     for (const [g, gi] of groups) {
-      const head = el("div", { class: "node-head" }, el("span", { class: "name", text: g.label }));
+      const head = el("div", { class: "node-head" }, el("span", { class: "name", text: g.label, title: g.label }));
       const cells = el("div", { class: "cells" });
       const node = el("div", { class: "node" }, head, cells);
       const cellEls = g.cells.map((cid, ci) => {

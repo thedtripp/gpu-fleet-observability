@@ -70,7 +70,7 @@ colour means:
   GPU running the same job. This shows how a 32-GPU training run spans 4
   whole nodes, and how small jobs pack into partial nodes.
 
-A chip next to a node's name shows when it isn't healthy: ▲ **Throttling**,
+A chip on a node's top edge shows when it isn't healthy: ▲ **Throttling**,
 ⊘ **Cordoned** (no new jobs placed) or ✕ **Down** (cells greyed, no data). Hovering a cell shows its node,
 utilization, temperature, memory, job and tenant at the cursor. The topology
 is snapshotted every 5 minutes, so it moves in 5-minute steps.

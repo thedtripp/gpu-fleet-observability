@@ -23,7 +23,7 @@ for each series.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/v1/query_range?query=&start=&end=&step=` | `{timestamps, tier, series: [{labels, values}], took_ms}`. Times are seconds since the start of the run. `start` defaults to 0, `end` to the run end, `step` to 60. |
+| `GET /api/v1/query_range?query=&start=&end=&step=` | `{"status": "success", "data": {timestamps, tier, series: [{labels, values}], took_ms}}`. Times are seconds since the start of the run. `start` defaults to 0, `end` to the run end, `step` to 60. |
 | `GET /api/v1/golden?step=` | All four golden-signal panels with their queries and results |
 | `GET /api/v1/alerts` | Firing intervals for every alert rule |
 | `GET /api/v1/series` | Store statistics (series count, points held per tier) |

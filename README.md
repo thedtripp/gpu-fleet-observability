@@ -257,4 +257,4 @@ docs/        dashboard guide, query reference, incident write-up, screenshots
 run.py       CLI
 ```
 
-Generated from the observability project factory (core v0.2.0).
+Generated from the observability project factory (core v0.2.2).
