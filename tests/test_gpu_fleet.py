@@ -87,10 +87,8 @@ class BaselineTest(unittest.TestCase):
         domain = [a for a in fired(self.result) if a["alert"] not in META_ALERTS]
         self.assertEqual(domain, [], [f"{a['alert']} @ {a['start'] / 3600:.2f}h" for a in domain])
 
-    def test_cardinality_cap_trips_on_per_job_metric_only(self):
-        self.assertEqual(set(self.result.ingestor.dropped), {"gpu_job_progress_ratio"})
-        cap = ADAPTER.cardinality_caps["gpu_job_progress_ratio"]
-        self.assertEqual(len(self.result.tsdb.select("gpu_job_progress_ratio")), cap)
+    def test_per_job_label_stays_under_budget_on_a_normal_day(self):
+        self.assertEqual(self.result.ingestor.dropped, {})
 
     def test_fleet_shape(self):
         self.assertEqual(len(self.result.tsdb.select("gpu_utilization_ratio")), 256)
@@ -143,7 +141,11 @@ class FaultInjectionTest(unittest.TestCase):
         self.assertTrue(all(v == 0 for v in res["series"][0]["values"]), res["series"][0]["values"])
 
     def test_incident(self):
-        self.check("incident")
+        run = self.check("incident")
+        # The noisy tenant's extra jobs push the per-job metric over its budget, and only that one.
+        self.assertEqual(set(run.ingestor.dropped), {"gpu_job_progress_ratio"})
+        tripped = {a["labels"]["metric"] for a in fired(run) if a["alert"] == "CardinalityCapTripped"}
+        self.assertEqual(tripped, {"gpu_job_progress_ratio"})
 
 
 if __name__ == "__main__":

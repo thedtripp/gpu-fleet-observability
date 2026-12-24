@@ -107,9 +107,10 @@ The pipeline monitoring itself:
 * **Stored series.** How many time series the store holds.
 * **Samples dropped by cardinality cap.** Each metric has a budget of label
   combinations. `gpu_job_progress_ratio{job=...}` gets a new series per job,
-  so it is deliberately capped at 2,000 and fills up around 14:00. After that,
-  new jobs' progress series are dropped and counted, and the
-  `CardinalityCapTripped` meta-alert fires. The demo shows that an unbounded
+  so it is deliberately capped at 250. A job leaves the budget an hour after
+  its last sample. The noisy tenant's extra jobs fill the budget from about
+  12:05 to 12:55. In that window new jobs' progress series are dropped and
+  counted, and the `CardinalityCapTripped` meta-alert fires. The demo shows that an unbounded
   label is caught and costs a known amount, instead of growing memory forever.
 * **Measured numbers.** Real benchmarks from the CI machine that built this
   page: ingestion samples/s, and query latency p50/p99 for every panel and
@@ -120,8 +121,8 @@ The pipeline monitoring itself:
 | Link | What to look for |
 |---|---|
 | [10:00, noisy tenant](https://thedtripp.github.io/gpu-fleet-observability/#t=36000) | foxtrot floods the queue with fine-tunes. *GPUs held back by quota* climbs and **TenantOverQuota** fires. QueueWaitP99High never fires: quota time is excluded from queue wait, so the sweep shows up as a quota problem, not a cluster-wide slowdown. |
+| [12:30, cardinality cap](https://thedtripp.github.io/gpu-fleet-observability/#t=45000) | Bottom of the page: the drop counter goes up and **CardinalityCapTripped** fires. |
 | [13:30, cooling fault](https://thedtripp.github.io/gpu-fleet-observability/#t=48600) | Switch topology to **Temperature**: node 19 is covered in ▲. **GPUThermalThrottling** fires, and a 16-GPU job crawls at 55% because of one node. |
-| [14:00, cardinality cap](https://thedtripp.github.io/gpu-fleet-observability/#t=50400) | Bottom of the page: the drop counter goes up and **CardinalityCapTripped** fires. |
 | [16:45, ECC black hole](https://thedtripp.github.io/gpu-fleet-observability/#t=60300) | A bad GPU on node 21 kills a 32-GPU run, and its retries land back on it. **XidErrors** and **JobFailureRatioHigh** fire. At 16:50 the node is cordoned, and new jobs stop landing on it. Full write-up: [incident.md](incident.md). |
 | [20:10, node off the bus](https://thedtripp.github.io/gpu-fleet-observability/#t=72600) | Node 4 shows ✕ Down, with greyed cells and no data. **NodeDown** fires, and *Schedulable GPUs* drops by 8. |
 

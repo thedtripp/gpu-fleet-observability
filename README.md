@@ -113,10 +113,12 @@ exporter. Everything after that point is the generic factory core.
 | `gpu_scheduler_queued_gpus` | gauge | tenant, reason | 12 |
 | `gpu_tenant_gpu_seconds_total` | counter | tenant | 6 (accounting) |
 | `gpu_cluster_schedulable_gpus`, `gpu_cluster_gpus_total` | gauge | | 1 each |
-| `gpu_job_progress_ratio` | gauge | **job** | unbounded. **Cap 2,000**: the deliberate cardinality-cap demo |
+| `gpu_job_progress_ratio` | gauge | **job** | unbounded. **Cap 250**: the deliberate cardinality-cap demo |
 
 The per-job metric is the classic mistake: a job id as a label. In a 24 h run
-about 4,000 jobs pass through. The cap trips at about 14:00, and from then on
+about 4,000 jobs pass through, and a job leaves the budget an hour after its
+last sample. A normal day stays under 250. On the incident day the noisy
+tenant's extra jobs fill the budget from about 12:05 to 12:55. In that window
 the ingestor drops new job series and counts them in
 `factory_ingest_dropped_samples_total{metric="gpu_job_progress_ratio"}`. The
 `CardinalityCapTripped` alert fires and the drop rate shows on the dashboard.
@@ -129,7 +131,7 @@ domain alert. Seeds 1, 2 and 3 were also checked by hand during calibration.
 
 | Scenario | Fault | Alerts it must fire |
 |---|---|---|
-| `normal` | none, 24 h diurnal | none (only the meta alert `CardinalityCapTripped`) |
+| `normal` | none, 24 h diurnal | none |
 | `surge` | submissions x2.2 for 2 h | `FleetOversubscribed`, `QueueWaitP99High` |
 | `noisy_tenant` | tenant-foxtrot fine-tune sweep x25 | `TenantOverQuota{tenant="foxtrot"}` only |
 | `node_failure` | rack-1 (8 nodes) loses power for 90 min | `NodeDown` x8, `XidErrors` (79) |
@@ -152,9 +154,9 @@ prints them on the dashboard.
 | What | Result |
 |---|---|
 | Simulated | 24 h, 256 GPUs, 8,641 scrapes at 10 s |
-| Samples ingested (incident run) | 9.32 M (122 K dropped by the cardinality cap) |
-| Stored series | 3,062 |
-| Points held across all tiers | 10.9 M (~175 MB at 16 B/point) |
+| Samples ingested (incident run) | 9.44 M (4.5 K dropped by the cardinality cap) |
+| Stored series | 4,590 |
+| Points held across all tiers | 11.1 M (~177 MB at 16 B/point) |
 | End-to-end (simulate + scrape + ingest + store) | ~25 s wall, ~370 K samples/s |
 | Ingestion + storage only (`bench_ingest`) | 0.91 to 1.07 M samples/s |
 | Query latency, 24 h range at 60 s step (125 queries: every panel and alert) | p50 ~10 ms, **p99 72 to 79 ms** |
@@ -180,8 +182,10 @@ prints them on the dashboard.
   is the obvious next step if this held real data.
 * **Cardinality.** Budgets are per metric, counted in distinct label sets
   (histogram buckets share their metric's budget). Over budget, *new* series
-  are dropped and counted. Existing series are never evicted, because silently
-  breaking a dashboard that already works is worse than refusing a new series.
+  are dropped and counted. A series that is still being scraped is never
+  evicted, because silently breaking a dashboard that already works is worse
+  than refusing a new series. One with no samples for an hour stops counting
+  against the budget, and its history stays queryable.
 * **Sampling.** Every series is scraped every 10 s. There is no sampling, and
   no per-job tracing: per-job data is exactly the cardinality problem above.
 * **Query engine.** A PromQL subset: selectors and matchers, `rate`,
@@ -257,4 +261,4 @@ docs/        dashboard guide, query reference, incident write-up, screenshots
 run.py       CLI
 ```
 
-Generated from the observability project factory (core v0.2.2).
+Generated from the observability project factory (core v0.3.0).
