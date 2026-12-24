@@ -23,12 +23,12 @@ class GpuFleetAdapter(Adapter):
     default_scenario = "incident"
     topology_interval_s = 300
     # Label-cardinality budgets (distinct label sets per metric). The per-job
-    # metric is deliberately capped low to show the cap tripping.
+    # metric is capped just above a normal day's peak, so the incident day trips it.
     cardinality_caps = {
         "gpu_utilization_ratio": 512,
         "gpu_memory_used_ratio": 512,
         "gpu_temperature_celsius": 512,
-        "gpu_job_progress_ratio": 2000,
+        "gpu_job_progress_ratio": 250,
     }
 
     def scenarios(self):
